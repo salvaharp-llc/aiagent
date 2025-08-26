@@ -1,4 +1,5 @@
 import os
+from google.genai import types
 from config import FILE_LENGTH_LIMIT
 
 def get_file_content(working_directory, file_path):
@@ -18,3 +19,17 @@ def get_file_content(working_directory, file_path):
         return file_content
     except Exception as err:
         return f'Error: {err}'
+    
+schema_get_file_content = types.FunctionDeclaration(
+    name="get_file_content",
+    description=f"Returns the content of the specified file, truncated if it goes over {FILE_LENGTH_LIMIT} characters , constrained to the working directory.",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "file_path": types.Schema(
+                type=types.Type.STRING,
+                description="The path to the file to read the contents of, relative to the working directory.",
+            ),
+        },
+    ),
+)
