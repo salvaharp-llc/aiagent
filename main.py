@@ -6,6 +6,7 @@ from google.genai import types
 
 from prompts import system_prompt
 from available_functions import available_functions, call_function
+from config import MAX_ITERS
 
 def main():
     load_dotenv()
@@ -30,7 +31,18 @@ def main():
     types.Content(role="user", parts=[types.Part(text=user_prompt)]),
     ]
     
-    generate_response(client, messages, verbose)
+    for i in range(MAX_ITERS):
+        if i >= MAX_ITERS:
+            print(f"Maximum iterations ({MAX_ITERS}) reached.")
+            sys.exit(1)
+
+        try:
+            final_response = generate_response(client, messages, verbose)
+            if final_response:
+                print(f"Final response:\n{final_response}")
+                break
+        except Exception as err:
+            print(f'Error: error generating response: {err}')
 
 def generate_response(client, messages, verbose):
     response = client.models.generate_content(
@@ -40,21 +52,33 @@ def generate_response(client, messages, verbose):
             tools=[available_functions], system_instruction=system_prompt
         )
     )
+
+    for candidate in response.candidates:
+        messages.append(candidate.content)
     
     if verbose:
         print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
         print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
     if not response.function_calls:
-        print("Response:")
-        print(response.text)
+        return response.text
 
+    function_responses = []
     for function_call_part in response.function_calls:
         function_call_result = call_function(function_call_part, verbose)
-        if not function_call_result.parts[0].function_response.response:
-            raise Exception(f'Error: error calling function "{function_call_part.name}"')
-        elif verbose:
+        if (
+            not function_call_result.parts
+            or not function_call_result.parts[0].function_response.response
+        ):
+            raise Exception("empty function call result")
+        if verbose:
             for key, val in function_call_result.parts[0].function_response.response.items():
                 print(f"-> {key}:\n{val}")
+        function_responses.append(function_call_result.parts[0])
+
+        if not function_responses:
+            raise Exception("no function responses generated, exiting.")
+        
+        messages.append(types.Content(role="user", parts=function_responses))
 
 
 if __name__ == "__main__":
