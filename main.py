@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 
 from prompts import system_prompt
-from available_functions import available_functions
+from available_functions import available_functions, call_function
 
 def main():
     load_dotenv()
@@ -32,7 +32,6 @@ def main():
     
     generate_response(client, messages, verbose)
 
-
 def generate_response(client, messages, verbose):
     response = client.models.generate_content(
         model='gemini-2.0-flash-001', 
@@ -45,13 +44,18 @@ def generate_response(client, messages, verbose):
     if verbose:
         print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
         print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
-
     if not response.function_calls:
         print("Response:")
         print(response.text)
 
     for function_call_part in response.function_calls:
-        print(f"Calling function: {function_call_part.name}({function_call_part.args})")
+        function_call_result = call_function(function_call_part, verbose)
+        if not function_call_result.parts[0].function_response.response:
+            raise Exception(f'Error: error calling function "{function_call_part.name}"')
+        elif verbose:
+            for key, val in function_call_result.parts[0].function_response.response.items():
+                print(f"-> {key}:\n{val}")
+
 
 if __name__ == "__main__":
     main()
